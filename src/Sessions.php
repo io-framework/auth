@@ -28,10 +28,10 @@ final class Sessions
     {
         $token = $this->issue($userId, $req->headers['User-Agent'] ?? '');
         $res->withCookie(
-            $this->options->cookie,
+            $this->cookie($req),
             $token,
             maxAge: $this->options->remember ? $this->options->lifetime : null,
-            secure: $this->hostOnly() ? true : null,
+            secure: $req->https,
         );
     }
 
@@ -56,7 +56,7 @@ final class Sessions
     /** The session of the request's cookie with what its roles allow now; null for none, an expired one or a disabled user. */
     public function find(Request $req): ?Principal
     {
-        return $this->byToken($req->cookies[$this->options->cookie] ?? '');
+        return $this->byToken($req->cookies[$this->cookie($req)] ?? '');
     }
 
     /** The session of a token from issue() or the cookie, like find(); also keeps it from going idle. */
@@ -128,8 +128,8 @@ final class Sessions
     /** Ends the request's session; without a response (over a WebSocket) the cookie stays, worth nothing then. */
     public function end(Request $req, ?Response $res = null): void
     {
-        $this->endToken($req->cookies[$this->options->cookie] ?? '');
-        $res?->withCookie($this->options->cookie, '', maxAge: 0, secure: $this->hostOnly() ? true : null);
+        $this->endToken($req->cookies[$this->cookie($req)] ?? '');
+        $res?->withCookie($this->cookie($req), '', maxAge: 0, secure: $req->https);
     }
 
     /** Ends the session of a token from issue() */
@@ -158,9 +158,17 @@ final class Sessions
         return count($rows);
     }
 
-    /** A __Host- or __Secure- cookie needs the Secure flag, or the browser drops it */
-    private function hostOnly(): bool
+    /**
+     * The session cookie's name for this request. A __Host- or __Secure- cookie needs the Secure flag, and browsers
+     * drop a Secure cookie that comes over plain HTTP (WebKit also on localhost): without HTTPS the prefix goes.
+     * The cookie is Secure whenever the request came over HTTPS, so behind a proxy list it in ProxyOptions::$trusted.
+     */
+    private function cookie(Request $req): string
     {
-        return str_starts_with($this->options->cookie, '__Host-') || str_starts_with($this->options->cookie, '__Secure-');
+        if ($req->https) {
+            return $this->options->cookie;
+        }
+
+        return preg_replace('/^__(Host|Secure)-/', '', $this->options->cookie) ?? $this->options->cookie;
     }
 }

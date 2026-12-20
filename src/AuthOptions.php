@@ -6,8 +6,8 @@ namespace Io\Auth;
 final class AuthOptions
 {
     /**
-     * The session cookie. A name starting with __Host- is only ever sent to this host, over HTTPS (or localhost), for
-     * every path: no subdomain can set or read it.
+     * The session cookie. A name starting with __Host- is only ever sent to this host, over HTTPS, for every path: no
+     * subdomain can set or read it. Over plain HTTP (development) the cookie goes without the prefix.
      */
     public string $cookie = '__Host-session';
 

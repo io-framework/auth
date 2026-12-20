@@ -107,6 +107,22 @@ Task::run(function (): void {
         $exp = $req->principal['exp'] ?? 0;
         check($req->principal['sid'] === (string) $principal->session && $exp > time() && $exp <= time() + 300, 'sid and exp');
 
+        // A __Host- cookie keeps its prefix and is Secure over HTTPS, and loses both over plain HTTP
+        $options = $app->get(AuthOptions::class);
+        $options->cookie = '__Host-test_session';
+        $res = new Response();
+        $sessions->start($ada, Request::fromParts('POST', '/login', https: true), $res);
+        $set = $res->getCookies()[0] ?? '';
+        check(str_starts_with($set, '__Host-test_session=') && str_contains($set, '; Secure'), 'host cookie over https');
+        $res = new Response();
+        $sessions->start($ada, Request::fromParts('POST', '/login'), $res);
+        $set = $res->getCookies()[0] ?? '';
+        check(str_starts_with($set, 'test_session=') && !str_contains($set, '; Secure'), 'plain cookie over http');
+        preg_match('/^test_session=([0-9a-f]{64})/', $set, $plain);
+        $plainReq = Request::fromParts('GET', '/', cookies: ['test_session' => $plain[1] ?? '']);
+        check($sessions->find($plainReq)?->id === $ada, 'plain cookie signs in over http');
+        $options->cookie = 'test_session';
+
         // A role an editor can't exceed
         $editors = $roles->create('Editors');
         refused(Refusal::RoleTaken, fn () => $roles->create('editors'));
